@@ -1,3 +1,4 @@
+[![Build and Deploy Sphinx Documentation](https://github.com/NIH-NLM/oadr-cpep-fed-predict-site-nf/actions/workflows/docs.yml/badge.svg)](https://github.com/NIH-NLM/oadr-cpep-fed-predict-site-nf/actions/workflows/docs.yml)
 # oadr-cpep-fed-predict-site-nf
 
 This package follows the [Elements of Style in Biomedical Workflow Creation in the Era of Agentic AI](https://science-and-technology-consulting-llc.github.io/elements-of-style-lessons/) Expected Springer-Verlag Fall 2026.
