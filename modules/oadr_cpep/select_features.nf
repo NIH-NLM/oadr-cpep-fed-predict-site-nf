@@ -7,7 +7,13 @@
  * feeds the fits via a channel, and the aggregator) and the full LASSO result;
  * no subject-level data leaves the site.
  *
- * Input : val site, val data_args (the --<file> flags), path data_files (staged)
+ * `data_args` carries ONE input source, built in main.nf: either the explicit
+ * data-file flags, or the Cohort Browser flags (`--cohort-id --cohort-sql-file
+ * [--cohort-target-sql-file|--cpeptide]`), with the .sql files staged flat like
+ * any other input. Credentials come from the task environment, never from an
+ * argument.
+ *
+ * Input : val site, val data_args (the input flags), path data_files (staged)
  * Output: selected -> *_selected_features.csv ; full -> *_lasso_selection.csv
  */
 process select_features_process {

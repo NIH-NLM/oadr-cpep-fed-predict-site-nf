@@ -6,8 +6,15 @@
  * passed EXPLICITLY (`data_args`) and staged flat. Emits the coefficient vector (to
  * the aggregator), the 5-fold CV metrics, and a fit graphic, stamped `from-<src>`.
  *
+ * `data_args` carries ONE input source, built in main.nf: either the explicit
+ * data-file flags, or the Cohort Browser flags (`--cohort-id --cohort-sql-file
+ * [--cohort-target-sql-file|--cpeptide]`), with the .sql files staged flat like
+ * any other input. Credentials come from the task environment, never from an
+ * argument.
+ *
  * Input : val site, path features, val data_args, path data_files (staged)
- * Output: vector -> *_ridge_vector.csv ; metrics ; figures
+ * Output: vector -> *_ridge_vector.csv ; metrics ; figures ;
+ *         payload -> *_ridge_iter<n>.json (only with --emit_json)
  */
 process fit_ridge_process {
     tag "fit_ridge_${site}"
@@ -25,6 +32,9 @@ process fit_ridge_process {
     path "*_ridge_vector.csv",         emit: vector
     path "*_ridge_fit_metrics.csv",    emit: metrics
     path "*_ridge_fit.{png,svg,html}", emit: figures
+    // the JSON exchange payload — coefficients keyed by concept id, and for
+    // the RF the trees as data. Written only with --emit_json, hence optional.
+    path "*_ridge_iter*.json",          emit: payload, optional: true
 
     script:
     """
@@ -35,6 +45,7 @@ process fit_ridge_process {
         ${data_args} \
         --alpha ${params.ridge_alpha} \
         --n-boot ${params.n_boot} \
-        --seed ${params.seed}
+        --iteration ${params.iteration} \
+        --seed ${params.seed} ${params.emit_json ? '--emit-json' : ''}
     """
 }

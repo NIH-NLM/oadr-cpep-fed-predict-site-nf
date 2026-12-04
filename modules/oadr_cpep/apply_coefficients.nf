@@ -8,6 +8,12 @@
  * bootstrap 95% CIs and a combined graphic. Subject-level predictions stay local;
  * the scalar performance summary is what leaves.
  *
+ * `data_args` carries ONE input source, built in main.nf: either the explicit
+ * data-file flags, or the Cohort Browser flags (`--cohort-id --cohort-sql-file
+ * [--cohort-target-sql-file|--cpeptide]`), with the .sql files staged flat like
+ * any other input. Credentials come from the task environment, never from an
+ * argument.
+ *
  * Input : val site, val data_args, path data_files, val fed_args, path fed_files (staged)
  * Output: metrics -> *_federated_metrics.csv ; predictions ; figures
  */

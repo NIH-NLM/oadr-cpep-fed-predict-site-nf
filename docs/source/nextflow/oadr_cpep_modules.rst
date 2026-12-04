@@ -19,6 +19,12 @@ Apply Coefficients Process
    bootstrap 95% CIs and a combined graphic. Subject-level predictions stay local;
    the scalar performance summary is what leaves.
    
+   `data_args` carries ONE input source, built in main.nf: either the explicit
+   data-file flags, or the Cohort Browser flags (`--cohort-id --cohort-sql-file
+   [--cohort-target-sql-file|--cpeptide]`), with the .sql files staged flat like
+   any other input. Credentials come from the task environment, never from an
+   argument.
+   
    Input : val site, val data_args, path data_files, val fed_args, path fed_files (staged)
    Output: metrics -> *_federated_metrics.csv ; predictions ; figures
 
@@ -49,11 +55,20 @@ Fit Lasso Process
    coefficient vector (to the aggregator), the 5-fold CV metrics, and a fit graphic,
    stamped `from-<src>`.
    
+   `data_args` carries ONE input source, built in main.nf: either the explicit
+   data-file flags, or the Cohort Browser flags (`--cohort-id --cohort-sql-file
+   [--cohort-target-sql-file|--cpeptide]`), with the .sql files staged flat like
+   any other input. Credentials come from the task environment, never from an
+   argument.
+   
    Input : val site, path features, val data_args, path data_files (staged)
-   Output: vector -> *_lasso_vector.csv ; metrics ; figures
+   Output: vector -> *_lasso_vector.csv ; metrics ; figures ;
+           payload -> *_lasso_iter<n>.json (only with --emit_json)
 
 **Params referenced:**
 
+- ``params.emit_json``
+- ``params.iteration``
 - ``params.lasso_alpha``
 - ``params.n_boot``
 - ``params.outdir``
@@ -78,11 +93,20 @@ Fit Rf Process
    forest (to the aggregator), the 5-fold CV metrics, and a fit graphic, stamped
    `from-<src>`.
    
+   `data_args` carries ONE input source, built in main.nf: either the explicit
+   data-file flags, or the Cohort Browser flags (`--cohort-id --cohort-sql-file
+   [--cohort-target-sql-file|--cpeptide]`), with the .sql files staged flat like
+   any other input. Credentials come from the task environment, never from an
+   argument.
+   
    Input : val site, path features, val data_args, path data_files (staged)
-   Output: forest -> *_rf.pkl ; metrics ; figures
+   Output: forest -> *_rf.pkl ; metrics ; figures ;
+           payload -> *_rf_iter<n>.json, the trees as data (only with --emit_json)
 
 **Params referenced:**
 
+- ``params.emit_json``
+- ``params.iteration``
 - ``params.n_boot``
 - ``params.n_trees``
 - ``params.outdir``
@@ -107,11 +131,20 @@ Fit Ridge Process
    passed EXPLICITLY (`data_args`) and staged flat. Emits the coefficient vector (to
    the aggregator), the 5-fold CV metrics, and a fit graphic, stamped `from-<src>`.
    
+   `data_args` carries ONE input source, built in main.nf: either the explicit
+   data-file flags, or the Cohort Browser flags (`--cohort-id --cohort-sql-file
+   [--cohort-target-sql-file|--cpeptide]`), with the .sql files staged flat like
+   any other input. Credentials come from the task environment, never from an
+   argument.
+   
    Input : val site, path features, val data_args, path data_files (staged)
-   Output: vector -> *_ridge_vector.csv ; metrics ; figures
+   Output: vector -> *_ridge_vector.csv ; metrics ; figures ;
+           payload -> *_ridge_iter<n>.json (only with --emit_json)
 
 **Params referenced:**
 
+- ``params.emit_json``
+- ``params.iteration``
 - ``params.n_boot``
 - ``params.outdir``
 - ``params.panel``
@@ -137,7 +170,13 @@ Select Features Process
    feeds the fits via a channel, and the aggregator) and the full LASSO result;
    no subject-level data leaves the site.
    
-   Input : val site, val data_args (the --<file> flags), path data_files (staged)
+   `data_args` carries ONE input source, built in main.nf: either the explicit
+   data-file flags, or the Cohort Browser flags (`--cohort-id --cohort-sql-file
+   [--cohort-target-sql-file|--cpeptide]`), with the .sql files staged flat like
+   any other input. Credentials come from the task environment, never from an
+   argument.
+   
+   Input : val site, val data_args (the input flags), path data_files (staged)
    Output: selected -> *_selected_features.csv ; full -> *_lasso_selection.csv
 
 **Params referenced:**

@@ -223,14 +223,62 @@ Each result gives a **png**, **svg** and interactive **html** which you can view
 | Param | Default | Meaning |
 |---|---|---|
 | `--site` · `--panel` | — · `B` | study id · feature panel (`A`/`B`) |
-| `--cpeptide` | — | C-peptide AUC target (required) |
-| `--tidy` | — | Panel A features |
-| `--aa` · `--demo` | — | Panel B features |
-| `--arms` · `--arm_subjects` | — | Panel B treatment files (together, or neither) |
 | `--features` | null | fit on this external feature list (skips select) |
 | `--federated_ridge`/`_lasso`/`_rf` | null | apply these federated vectors (runs apply) |
 | `--ridge_alpha` · `--lasso_alpha` · `--n_trees` | 1.0 · 0.008 · 200 | model params |
 | `--n_boot` · `--seed` · `--outdir` | 2000 · 42 · `results` | CI resamples · seed · publishDir |
+| `--iteration` · `--emit_json` | 1 · false | federated round stamped on outputs · also write the JSON exchange payload |
+
+**Input — one source or the other.** Pass the study's data files, or a Cohort
+Browser selection. They are mutually exclusive and everything downstream is identical.
+
+*Files (local / off-platform):*
+
+| Param | Default | Meaning |
+|---|---|---|
+| `--cpeptide` | — | C-peptide AUC target (required in file mode) |
+| `--tidy` | — | Panel A features |
+| `--aa` · `--demo` | — | Panel B features |
+| `--arms` · `--arm_subjects` | — | Panel B treatment files (together, or neither) |
+
+*Cohort Browser (on the Lifebit platform):*
+
+| Param | Default | Meaning |
+|---|---|---|
+| `--cohort_id` | null | cohort id, from the Cohort Browser URL |
+| `--cohort_sql` | null | `.sql` file: `person_id`, `measurement_concept_id`, `value_as_number` |
+| `--cohort_target_sql` | null | `.sql` file: `person_id` + the target — or use `--cpeptide` as a local target |
+| `--max_rows` | null | refuse a query matching more rows than this |
+| `--cb_profile` | null | `cloudos-cb-py` profile name (default: configured from the environment) |
+| `--cloudos_workspace_id` · `--cloudos_base_url` | null · `https://cloudos.lifebit.ai` | non-secret credential parts |
+
+The cohort serves OMOP, so the queries select concept ids and the **concept id** is
+what travels into the coefficient payloads — which is how two sites combine the same
+clinical entity without agreeing on column names.
+
+Run discovery first; there is no list-cohorts call and no way to see a cohort's
+shape offline:
+
+```bash
+oadr-cpep describe-cohort --cohort-id <cohort-id>
+```
+
+Then a cohort run:
+
+```bash
+nextflow run main.nf --site SDY524 --panel B \
+  --cohort_id <cohort-id> \
+  --cohort_sql queries/panelB_measurements.sql \
+  --cohort_target_sql queries/panelB_target.sql
+```
+
+**Credentials are never parameters.** The client reads `CLOUDOS_API_KEY` and
+`CLOUDOS_WORKSPACE_ID` from the task environment (see the `env` block in
+`nextflow.config`), so the key never lands in `nextflow.config`, in the image, in
+`.command.sh`, or in the trace. On the Lifebit platform the job environment already
+carries them; for a local run, export them before `nextflow run`. The client also
+requires Bastion enabled on the workspace, and the cohort must be in the same
+workspace as the run.
 
 ## Layout
 

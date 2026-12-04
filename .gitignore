@@ -5,3 +5,14 @@ results
 data
 __pycache__/
 *.pyc
+
+# macOS
+.DS_Store
+
+# Nextflow run artifacts (written to the repo root by -with-dag/-with-timeline/-with-trace)
+dag-*.html
+timeline-*.html
+trace-*.txt
+
+# CloudOS Cohort Browser credential profile, if CLOUDOS_CONFIG_DIR points in-tree
+.cloudos-cb/
