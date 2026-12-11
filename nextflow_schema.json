@@ -95,7 +95,8 @@
                     "mimetype": "text/plain",
                     "pattern": "^\\S+\\.sql$",
                     "help_text": "concept_name and domain_id are used when present, so the coefficient payloads can carry OMOP metadata. Exclude the outcome concept here or it leaks into the features.",
-                    "fa_icon": "fas fa-file-code"
+                    "fa_icon": "fas fa-file-code",
+                    "default": "https://raw.githubusercontent.com/NIH-NLM/oadr-cpep/main/data/features_omop.sql"
                 },
                 "cohort_target_sql": {
                     "type": "string",
@@ -104,7 +105,8 @@
                     "mimetype": "text/plain",
                     "pattern": "^\\S+\\.sql$",
                     "help_text": "The columns are renamed positionally, so a third column silently mislabels the target. Use cpeptide instead for a local target file.",
-                    "fa_icon": "fas fa-bullseye"
+                    "fa_icon": "fas fa-bullseye",
+                    "default": "https://raw.githubusercontent.com/NIH-NLM/oadr-cpep/main/data/target_omop.sql"
                 }
             }
         },
@@ -182,7 +184,7 @@
                 "emit_json": {
                     "type": "boolean",
                     "description": "Also write the JSON exchange payload.",
-                    "default": false,
+                    "default": true,
                     "help_text": "Required on the platform. Without it no payload is written, the output declaration is optional so nothing fails, and the aggregated workflow silently receives an empty column.",
                     "fa_icon": "fas fa-file-export"
                 },
