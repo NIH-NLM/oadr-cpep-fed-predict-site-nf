@@ -14,7 +14,8 @@
  *
  * Input : val site, path features, val data_args, path data_files (staged)
  * Output: forest -> *_rf.pkl ; metrics ; figures ;
- *         payload -> *_rf_iter<n>.json, the trees as data (only with --emit_json)
+ *         payload -> *_rf_iter<n>.json, the trees as data (only with --emit_json) ;
+ *         predictions -> *_rf_fit_predictions.csv (stays at the site)
  */
 process fit_rf_process {
     tag "fit_rf_${site}"
@@ -32,6 +33,11 @@ process fit_rf_process {
     path "*_rf.pkl",                emit: forest
     path "*_rf_fit_metrics.csv",    emit: metrics
     path "*_rf_fit.{png,svg,html}", emit: figures
+    // Per-subject held-out and in-sample predictions, for `oadr-cpep round-metrics`
+    // to compare this round with the previous one as a PAIRED difference. Subject-
+    // level: it stays at the site, and must never be mapped as a Federated Data
+    // Output. The exchange format is the *_iter<n>.json payload above.
+    path "*_rf_fit_predictions.csv", emit: predictions
     // the JSON exchange payload — coefficients keyed by concept id, and for
     // the RF the trees as data. Written only with --emit_json, hence optional.
     path "*_rf_iter*.json",          emit: payload, optional: true

@@ -1,0 +1,7 @@
+A stand-in for "this round starts cold".
+
+Nextflow has no optional `path` input, so a process that may or may not receive the
+previous round's aggregate is handed this file instead when it does not. The fit
+modules check the staged basename and leave --init-vector off the command line.
+
+The name is the signal; the contents are never read.

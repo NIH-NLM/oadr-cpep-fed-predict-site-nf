@@ -41,8 +41,37 @@ include { fit_lasso_process }          from './modules/oadr_cpep/fit_lasso.nf'
 include { fit_rf_process }             from './modules/oadr_cpep/fit_rf.nf'
 include { apply_coefficients_process } from './modules/oadr_cpep/apply_coefficients.nf'
 
+// The arm's label in the shared outputs. Standalone that is --site. On the platform
+// the federated orchestrator hands every arm one shared parameter table and varies
+// only the cohort, so --site cannot differ between arms and the injected cohort_id is
+// the fallback. The result is stamped into every output filename, and those filenames
+// are what the platform's Federated Data Outputs globs match on, so it is made
+// filename-safe here rather than trusted to be.
+def arm_label() {
+    def raw = (params.site ?: params.site_id ?: params.cohort_id)?.toString()?.trim()
+    if (!raw)
+        error "Please provide --site (the study id, e.g. SDY524) — or --cohort_id, whose value then labels this arm's outputs."
+    return raw.replaceAll(/[^A-Za-z0-9._-]/, '_')
+}
+
+// A value the platform did not substitute still reads {{name}}. Caught here it costs a
+// second; caught where it is used it costs every container pull first — and an unfilled
+// {{cohort_id}} would not fail at all, it would read the wrong arm's data under the
+// right arm's label.
+def reject_placeholders() {
+    ['apikey', 'workspace_id', 'cohort_id', 'schema', 'base_url', 'site_id'].each { k ->
+        def v = params[k]
+        if (v && v.toString().trim().startsWith('{{'))
+            error "${k} is still a placeholder (text in {{ }}): the platform did not fill it in. " +
+                  (k == 'apikey'
+                     ? "Leave apikey out of any params file you write by hand and export CLOUDOS_API_KEY instead."
+                     : "Check the federated orchestrator's parameter table for ${k}.")
+    }
+}
+
 workflow {
-    if (!params.site) error "Please provide --site (the study id, e.g. SDY524)"
+    reject_placeholders()
+    def site = arm_label()
 
     // One input source or the other. Both produce the same two things — a CLI-arg
     // string referencing staged basenames, and the bundle of files to stage — so
@@ -72,6 +101,7 @@ workflow {
             da << "--cpeptide ${file(params.cpeptide).name}"
             inputs << params.cpeptide
         }
+        if (params.schema)     da << "--schema ${params.schema}"
         if (params.max_rows)   da << "--max-rows ${params.max_rows}"
         if (params.cb_profile) da << "--cb-profile ${params.cb_profile}"
     } else {
@@ -105,17 +135,22 @@ workflow {
         fed_files = channel.fromPath([params.federated_ridge, params.federated_lasso,
                                       params.federated_rf].findAll { f -> f },
                                      checkIfExists: true).collect()
-        apply_coefficients_process(params.site, data_args, data_files, fed_args, fed_files)
+        apply_coefficients_process(site, data_args, data_files, fed_args, fed_files)
     } else {
         // Single DAG — fit on an external feature list, or chain from this site's select
         if (params.features) {
             feats = channel.value(file(params.features, checkIfExists: true))
         } else {
-            select_features_process(params.site, data_args, data_files)
+            select_features_process(site, data_args, data_files)
             feats = select_features_process.out.selected
         }
-        fit_ridge_process(params.site, feats, data_args, data_files)
-        fit_lasso_process(params.site, feats, data_args, data_files)
-        fit_rf_process(params.site, feats, data_args, data_files)
+        // Nextflow has no optional `path` input, so a cold round is handed a
+        // named stand-in and the module leaves --init-vector off the command line.
+        init_ch = channel.value(params.init_vector
+                                  ? file(params.init_vector, checkIfExists: true)
+                                  : file("${projectDir}/assets/NO_INIT_VECTOR"))
+        fit_ridge_process(site, feats, data_args, data_files, init_ch)
+        fit_lasso_process(site, feats, data_args, data_files, init_ch)
+        fit_rf_process(site, feats, data_args, data_files)
     }
 }

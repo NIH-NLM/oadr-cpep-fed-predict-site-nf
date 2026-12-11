@@ -219,12 +219,110 @@ Each result gives a **png**, **svg** and interactive **html** which you can view
 </table>
 
 
+## Running more than one round
+
+Applying the aggregate (Step 5) measures it. It does not *learn* from it: a second
+cold fit reproduces the first exactly, because nothing consumes the incoming vector.
+`--init_vector` is what closes the loop.
+
+```bash
+nextflow run main.nf -profile local \
+--site SDY569 \
+--panel B \
+--iteration 2 \
+--emit_json \
+--features     results/SDY524_panelB_selected_features.csv \
+--init_vector  ../oadr-cpep-fed-predict-aggregator-nf/results/federated_panelB_ridge_iter2.json \
+--aa           ../oadr-cpep/data/aa_569.csv \
+--demo         ../oadr-cpep/data/demo_569.csv \
+--cpeptide     ../oadr-cpep/data/SDY569_cpeptide_auc_tidy.csv \
+--arms         ../oadr-cpep/data/SDY569_arm_or_cohort.txt \
+--arm_subjects ../oadr-cpep/data/SDY569_arm_2_subject.txt
+```
+
+### What it actually does
+
+The site fits the **update** to the aggregate rather than a fresh model. For a prior
+`w_in` the usual ridge problem on the residual is, exactly,
+
+```
+argmin ||y - Xw||^2 + a||w - w_in||^2  ==  w_in + Ridge(a).fit(X, y - X w_in)
+```
+
+so the penalty lands on the step away from the federation instead of on the
+coefficients themselves. Two consequences worth knowing:
+
+- **`--ridge_alpha` and `--lasso_alpha` change meaning from round 2 on.** They become
+  the cost of disagreeing with the other sites. Raising them keeps a small site closer
+  to the aggregate; it is the lever to reach for if later rounds start overfitting.
+- **Round 1 is untouched.** With no `--init_vector` the prior is zero, the residual is
+  `y`, and the fit is bit-for-bit what it always was.
+
+Note what does *not* work here. `Ridge` has no `warm_start` at all, and the one on
+`Lasso` only shortens the path to the same convex optimum — started from a deliberately
+wrong vector it converges to the cold solution within 2e-5, so it carries no
+information between rounds. The random forest cannot inherit coefficients either; it
+iterates the other way, by refitting on the consensus feature space (`--features`)
+while the union of forests grows.
+
+### Measured, two sites, panel B
+
+| site | n | model | round 1 (cold) | round 2 (from the aggregate) |
+|---|---|---|---|---|
+| SDY524 | 72 | ridge | 0.3331 | **0.3457** |
+| SDY524 | 72 | lasso | 0.3178 | **0.3254** |
+| SDY569 | 10 | ridge | −0.1195 | **+0.1287** |
+| SDY569 | 10 | lasso | −0.3647 | **−0.1688** |
+
+5-fold CV R². Every cell improves, and the gain runs inversely to n: +0.013 at the
+72-subject site, +0.25 at the 10-subject one, where ridge crosses from worse than
+predicting the mean to positive. That is the argument for federating — it buys the most
+where there is least to work with.
+
+## Running as a CloudOS Federated Analysis arm
+
+The platform's **Run Federated Analysis** page does the whole loop in one submission:
+it runs a *Distributed Workflow* once per data source, collects the outputs into a
+design file, and hands that to an *Aggregated Workflow*.
+
+- **Distributed Workflow** → this repository.
+- **Aggregated Workflow** → `oadr-cpep-fed-predict-aggregator-nf`.
+- **Federated Data Outputs** → three mappings:
+
+  | pattern | value |
+  |---|---|
+  | `*_ridge_iter*.json` | `ridge` |
+  | `*_lasso_iter*.json` | `lasso` |
+  | `*_rf_iter*.json` | `rf` |
+
+  One mapping of `*_iter*.json` will not do: three files match per run and a design
+  file cell holds one.
+
+- **Data Inputs** → `emit_json = true` is required. Without it no payload is written,
+  the output declaration is `optional: true` so nothing fails, and the aggregated
+  workflow quietly receives an empty column.
+
+Leave `cohort_id`, `workspace_id`, `apikey` and `site` blank: the orchestrator fills
+them per workspace, and `cohort_id` is the only value that differs between arms. The
+outputs are labelled with the cohort id when `site` is unset, which is what keeps one
+shared parameter table from labelling every arm alike.
+
+`nextflow_schema.json` is what the platform renders that form from. It declares every
+parameter the config defines — CloudOS does not tolerate a mix — and carries no
+`required` array anywhere, which is what makes each injected parameter optional. Keep
+the two in step:
+
+```bash
+python3 bin/check_schema.py
+```
+
 ## Parameters
 
 | Param | Default | Meaning |
 |---|---|---|
-| `--site` · `--panel` | — · `B` | study id · feature panel (`A`/`B`) |
+| `--site` · `--panel` | — · `B` | study id · feature panel (`A`/`B`). `--site` may be omitted in cohort mode, where the cohort id labels the outputs |
 | `--features` | null | fit on this external feature list (skips select) |
+| `--init_vector` | null | the previous round's aggregate, to fit the **update** to (ridge + lasso) |
 | `--federated_ridge`/`_lasso`/`_rf` | null | apply these federated vectors (runs apply) |
 | `--ridge_alpha` · `--lasso_alpha` · `--n_trees` | 1.0 · 0.008 · 200 | model params |
 | `--n_boot` · `--seed` · `--outdir` | 2000 · 42 · `results` | CI resamples · seed · publishDir |
@@ -249,9 +347,26 @@ Browser selection. They are mutually exclusive and everything downstream is iden
 | `--cohort_id` | null | cohort id, from the Cohort Browser URL |
 | `--cohort_sql` | null | `.sql` file: `person_id`, `measurement_concept_id`, `value_as_number` |
 | `--cohort_target_sql` | null | `.sql` file: `person_id` + the target — or use `--cpeptide` as a local target |
-| `--max_rows` | null | refuse a query matching more rows than this |
+| `--schema` | null | OMOP schema override. Left blank it is **discovered from `--cohort_id`** |
+| `--max_rows` | 1000000 | refuse a query matching more rows than this |
 | `--cb_profile` | null | `cloudos-cb-py` profile name (default: configured from the environment) |
-| `--cloudos_workspace_id` · `--cloudos_base_url` | null · `https://cloudos.lifebit.ai` | non-secret credential parts |
+| `--site_id` · `--workspace_id` · `--base_url` | null · null · `https://cloudos.lifebit.ai` | the platform's spellings; `--site` wins over `--site_id` |
+| `--apikey` | null | declared so the platform can fill it from a workspace secret — prefer the environment, see below |
+| `--cloudos_workspace_id` · `--cloudos_base_url` | null · null | deprecated spellings, still honoured |
+
+**The schema is discovered, not typed.** These studies live in different schemas
+(`immport_sdy524_omop_c`, `immport_sdy569_omop_c`, …), but a federated run hands every
+arm the same parameter table, so a schema named there could only ever be right for one
+of them. Write `@schema@` in the query instead and it is resolved from the cohort:
+
+```sql
+FROM @schema@.measurement m
+```
+
+A query that names its own schema never triggers a lookup, so anything written before
+this keeps working offline unchanged. `@` rather than `$` because `$` is live in both
+Groovy and bash, and rather than `{{ }}` because that is how the platform marks a value
+it has not filled in yet.
 
 The cohort serves OMOP, so the queries select concept ids and the **concept id** is
 what travels into the coefficient payloads — which is how two sites combine the same
@@ -269,14 +384,26 @@ Then a cohort run:
 ```bash
 nextflow run main.nf --site SDY524 --panel B \
   --cohort_id <cohort-id> \
-  --cohort_sql queries/panelB_measurements.sql \
-  --cohort_target_sql queries/panelB_target.sql
+  --cohort_sql        ../oadr-cpep/data/features_omop.sql \
+  --cohort_target_sql ../oadr-cpep/data/target_omop.sql
 ```
 
-**Credentials are never parameters.** The client reads `CLOUDOS_API_KEY` and
+**Give credentials through the environment.** The client reads `CLOUDOS_API_KEY` and
 `CLOUDOS_WORKSPACE_ID` from the task environment (see the `env` block in
-`nextflow.config`), so the key never lands in `nextflow.config`, in the image, in
-`.command.sh`, or in the trace. On the Lifebit platform the job environment already
+`nextflow.config`), and an exported value always wins over a parameter. `--apikey`
+exists only so CloudOS can render the field for the orchestrator to fill from a
+workspace secret; the two routes are not equivalent. Measured on a real run with a
+dummy key:
+
+| route | `.command.sh` | trace | `.nextflow.log` | `.command.run` |
+|---|---|---|---|---|
+| `--apikey <key>` | 0 | 0 | **1** | 1 per task |
+| `export CLOUDOS_API_KEY` | 0 | 0 | **0** | 1 per task |
+
+Nextflow writes the resolved parameters into the launch log, so a key passed as a
+parameter ends up on disk at the head node. Neither route reaches `.command.sh` or the
+trace, because the value is routed into the task environment and never interpolated
+into a process script. On the Lifebit platform the job environment already
 carries them; for a local run, export them before `nextflow run`. The client also
 requires Bastion enabled on the workspace, and the cohort must be in the same
 workspace as the run.
@@ -284,9 +411,12 @@ workspace as the run.
 ## Layout
 
 ```
-main.nf              single DAG (select → fit) + --features / --federated_* entries
+main.nf              single DAG (select → fit) + --features / --init_vector / --federated_* entries
 modules/oadr_cpep/   select_features, fit_ridge, fit_lasso, fit_rf, apply_coefficients
 nextflow.config      params + container + the `local` profile
+nextflow_schema.json what CloudOS renders its parameter form from
+bin/check_schema.py  keeps the schema and the config in step
+assets/              NO_INIT_VECTOR — the stand-in for a cold round
 environment.yml      conda env for local (no-Docker) testing
 docs/                Sphinx (auto-generated from the .nf docblocks) → GitHub Pages
 ```

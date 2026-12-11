@@ -14,7 +14,8 @@
  *
  * Input : val site, path features, val data_args, path data_files (staged)
  * Output: vector -> *_lasso_vector.csv ; metrics ; figures ;
- *         payload -> *_lasso_iter<n>.json (only with --emit_json)
+ *         payload -> *_lasso_iter<n>.json (only with --emit_json) ;
+ *         predictions -> *_lasso_fit_predictions.csv (stays at the site)
  */
 process fit_lasso_process {
     tag "fit_lasso_${site}"
@@ -27,11 +28,17 @@ process fit_lasso_process {
     path features
     val data_args
     path data_files
+    path init_vector
 
     output:
     path "*_lasso_vector.csv",         emit: vector
     path "*_lasso_fit_metrics.csv",    emit: metrics
     path "*_lasso_fit.{png,svg,html}", emit: figures
+    // Per-subject held-out and in-sample predictions, for `oadr-cpep round-metrics`
+    // to compare this round with the previous one as a PAIRED difference. Subject-
+    // level: it stays at the site, and must never be mapped as a Federated Data
+    // Output. The exchange format is the *_iter<n>.json payload above.
+    path "*_lasso_fit_predictions.csv", emit: predictions
     // the JSON exchange payload — coefficients keyed by concept id, and for
     // the RF the trees as data. Written only with --emit_json, hence optional.
     path "*_lasso_iter*.json",          emit: payload, optional: true
@@ -43,6 +50,7 @@ process fit_lasso_process {
         --panel ${params.panel} \
         --features ${features} \
         ${data_args} \
+        ${init_vector.name == 'NO_INIT_VECTOR' ? '' : "--init-vector ${init_vector.name}"} \
         --alpha ${params.lasso_alpha} \
         --n-boot ${params.n_boot} \
         --iteration ${params.iteration} \

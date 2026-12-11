@@ -1,0 +1,351 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://raw.githubusercontent.com/NIH-NLM/oadr-cpep-fed-predict-site-nf/main/nextflow_schema.json",
+    "title": "oadr-cpep-fed-predict-site-nf pipeline parameters",
+    "description": "Per-site fit for federated prediction of residual beta-cell function (C-peptide AUC) in Type 1 Diabetes. Runs standalone on staged files, or as one arm of a CloudOS Federated Analysis.",
+    "type": "object",
+    "additionalProperties": true,
+    "$defs": {
+        "site_federated_arm": {
+            "title": "Site (federated arm)",
+            "type": "object",
+            "fa_icon": "fas fa-sitemap",
+            "description": "Identity and credentials for this arm. Every field is optional: standalone you set site and nothing else here.",
+            "properties": {
+                "site": {
+                    "type": "string",
+                    "description": "Label of this arm in the shared outputs, e.g. SDY524.",
+                    "help_text": "Stamped into every output filename, which is what the platform's Federated Data Outputs globs match on. On the platform leave it blank: the orchestrator varies only cohort_id between arms, so a site typed here would label all of them alike. Characters outside [A-Za-z0-9._-] become underscores.",
+                    "fa_icon": "fas fa-tag"
+                },
+                "site_id": {
+                    "type": "string",
+                    "description": "Alias of site, matching the federated reference workflow.",
+                    "help_text": "Accepted so one shared parameter table can use either spelling. If both are set, site wins.",
+                    "fa_icon": "fas fa-tag"
+                },
+                "cohort_id": {
+                    "type": "string",
+                    "description": "Cohort Browser cohort of this arm (set per workspace by the federated orchestrator).",
+                    "help_text": "Setting this reads the cohort instead of staged files, and is mutually exclusive with tidy/aa/demo/arms/arm_subjects (cpeptide may accompany it, as a local target). This is the ONLY value that differs between arms. Run `oadr-cpep describe-cohort --cohort-id <id>` first: there is no list-cohorts call and no way to see a cohort's shape offline.",
+                    "fa_icon": "fas fa-users"
+                },
+                "workspace_id": {
+                    "type": "string",
+                    "description": "Workspace ID of this arm.",
+                    "help_text": "Reaches the task as CLOUDOS_WORKSPACE_ID, never as a command-line argument. An exported CLOUDOS_WORKSPACE_ID wins, so a local run is unaffected.",
+                    "fa_icon": "fas fa-building"
+                },
+                "apikey": {
+                    "type": "string",
+                    "description": "API key used by cloudos-cb-py. Inject from a workspace secret.",
+                    "help_text": "Leave this out of any params file you write by hand and export CLOUDOS_API_KEY instead; an exported value always wins. The two routes are not equivalent: a key passed as --apikey is written into .nextflow.log with the rest of the resolved parameters, while an exported one is not. Neither reaches .command.sh or the trace, because nextflow.config routes the value into the task environment and never interpolates it into a process script. The name is exactly `apikey` because cloudos-cli redacts that name automatically.",
+                    "fa_icon": "fas fa-key"
+                },
+                "schema": {
+                    "type": "string",
+                    "description": "OMOP schema in the Cohort Browser. Leave blank to discover it from cohort_id.",
+                    "help_text": "An override, not an input. One shared parameter table cannot carry a different schema per arm, and these studies live in different schemas (immport_sdy524_omop_c and so on). Left blank, oadr-cpep resolves it from the injected cohort_id and substitutes it for the @schema@ placeholder in the staged .sql. Set it only to force one, in which case the .sql must contain @schema@.",
+                    "fa_icon": "fas fa-table"
+                },
+                "base_url": {
+                    "type": "string",
+                    "description": "CloudOS base URL for the Cohort Browser client.",
+                    "default": "https://cloudos.lifebit.ai",
+                    "help_text": "Reaches the task as CLOUDOS_BASE_URL. An exported value wins.",
+                    "fa_icon": "fas fa-link"
+                },
+                "max_rows": {
+                    "type": "integer",
+                    "description": "Refuse a cohort query matching more rows than this.",
+                    "default": 1000000,
+                    "help_text": "The client submits one asynchronous task per 1000-row page, so an unbounded query can start hundreds of them. The count is checked before the fetch and the run fails rather than proceeding.",
+                    "fa_icon": "fas fa-list-ol"
+                },
+                "cb_profile": {
+                    "type": "string",
+                    "description": "cloudos-cb-py credential profile name.",
+                    "fa_icon": "fas fa-id-card",
+                    "hidden": true
+                },
+                "cloudos_workspace_id": {
+                    "type": "string",
+                    "description": "Deprecated alias of workspace_id, kept so existing invocations keep working.",
+                    "fa_icon": "fas fa-building",
+                    "hidden": true
+                },
+                "cloudos_base_url": {
+                    "type": "string",
+                    "description": "Deprecated alias of base_url, kept so existing invocations keep working.",
+                    "fa_icon": "fas fa-link",
+                    "hidden": true
+                }
+            }
+        },
+        "cohort_browser_queries": {
+            "title": "Cohort Browser queries",
+            "type": "object",
+            "fa_icon": "fas fa-database",
+            "description": "The two SQL files read when cohort_id is set. Both may name the schema as @schema@.",
+            "properties": {
+                "cohort_sql": {
+                    "type": "string",
+                    "description": "Measurement query: person_id, measurement_concept_id, value_as_number.",
+                    "format": "file-path",
+                    "mimetype": "text/plain",
+                    "pattern": "^\\S+\\.sql$",
+                    "help_text": "concept_name and domain_id are used when present, so the coefficient payloads can carry OMOP metadata. Exclude the outcome concept here or it leaks into the features.",
+                    "fa_icon": "fas fa-file-code"
+                },
+                "cohort_target_sql": {
+                    "type": "string",
+                    "description": "Outcome query: exactly two columns, person key first.",
+                    "format": "file-path",
+                    "mimetype": "text/plain",
+                    "pattern": "^\\S+\\.sql$",
+                    "help_text": "The columns are renamed positionally, so a third column silently mislabels the target. Use cpeptide instead for a local target file.",
+                    "fa_icon": "fas fa-bullseye"
+                }
+            }
+        },
+        "data_files": {
+            "title": "Data files (standalone)",
+            "type": "object",
+            "fa_icon": "fas fa-file-csv",
+            "description": "Explicit input files: the alternative to a cohort, and mutually exclusive with it. Panel A uses tidy + cpeptide; panel B uses aa + demo + cpeptide.",
+            "properties": {
+                "tidy": {
+                    "type": "string",
+                    "description": "Panel A: the study's tidy measurements CSV.",
+                    "format": "file-path",
+                    "mimetype": "text/csv",
+                    "pattern": "^\\S+\\.csv$",
+                    "fa_icon": "fas fa-file-csv"
+                },
+                "aa": {
+                    "type": "string",
+                    "description": "Panel B: the autoantibody CSV.",
+                    "format": "file-path",
+                    "mimetype": "text/csv",
+                    "pattern": "^\\S+\\.csv$",
+                    "fa_icon": "fas fa-file-csv"
+                },
+                "demo": {
+                    "type": "string",
+                    "description": "Panel B: the demographics CSV.",
+                    "format": "file-path",
+                    "mimetype": "text/csv",
+                    "pattern": "^\\S+\\.csv$",
+                    "fa_icon": "fas fa-file-csv"
+                },
+                "cpeptide": {
+                    "type": "string",
+                    "description": "The C-peptide AUC target, both panels.",
+                    "format": "file-path",
+                    "mimetype": "text/csv",
+                    "pattern": "^\\S+\\.csv$",
+                    "help_text": "May also accompany cohort_id, as a local target when the cohort does not carry the outcome.",
+                    "fa_icon": "fas fa-bullseye"
+                },
+                "arms": {
+                    "type": "string",
+                    "description": "Panel B, optional: the trial arm labels.",
+                    "format": "file-path",
+                    "mimetype": "text/plain",
+                    "pattern": "^\\S+\\.txt$",
+                    "help_text": "Goes with arm_subjects; one without the other drops the treatment feature silently, so the pair is required together.",
+                    "fa_icon": "fas fa-file-alt"
+                },
+                "arm_subjects": {
+                    "type": "string",
+                    "description": "Panel B, optional: arm-to-subject mapping.",
+                    "format": "file-path",
+                    "mimetype": "text/plain",
+                    "pattern": "^\\S+\\.txt$",
+                    "fa_icon": "fas fa-file-alt"
+                }
+            }
+        },
+        "federated_round": {
+            "title": "Federated round",
+            "type": "object",
+            "fa_icon": "fas fa-project-diagram",
+            "description": "What this round starts from, and what it leaves behind for the next one.",
+            "help_text": "Three entry points. Nothing set: the site selects its own features and fits cold. features set: fit on an agreed feature space. init_vector set: fit the update to the previous round's aggregate. Any federated_* set: apply the aggregate instead of fitting.",
+            "properties": {
+                "iteration": {
+                    "type": "integer",
+                    "description": "The round this fit belongs to; stamped on every output.",
+                    "default": 1,
+                    "fa_icon": "fas fa-hashtag"
+                },
+                "emit_json": {
+                    "type": "boolean",
+                    "description": "Also write the JSON exchange payload.",
+                    "default": false,
+                    "help_text": "Required on the platform. Without it no payload is written, the output declaration is optional so nothing fails, and the aggregated workflow silently receives an empty column.",
+                    "fa_icon": "fas fa-file-export"
+                },
+                "features": {
+                    "type": "string",
+                    "description": "Fit on an external feature list instead of this site's own selection.",
+                    "format": "file-path",
+                    "mimetype": "text/csv",
+                    "pattern": "^\\S+\\.csv$",
+                    "help_text": "The aggregator's consensus feature space. This is how the random forest iterates: it cannot inherit coefficients, so it refits on the agreed features while the union of forests grows.",
+                    "fa_icon": "fas fa-list"
+                },
+                "init_vector": {
+                    "type": "string",
+                    "description": "The previous round's aggregate, to fit the update to (ridge and lasso).",
+                    "format": "file-path",
+                    "mimetype": "application/json",
+                    "pattern": "^\\S+\\.json$",
+                    "help_text": "With this set the site solves for the step away from the aggregate rather than for a fresh model, which is what makes a second round learn anything: a cold refit would reproduce the first exactly. Coefficients are matched by OMOP concept id, not column name. Omit for a cold round.",
+                    "fa_icon": "fas fa-sync"
+                },
+                "federated_ridge": {
+                    "type": "string",
+                    "description": "Apply mode: the aggregator's federated ridge vector.",
+                    "format": "file-path",
+                    "mimetype": "text/csv",
+                    "pattern": "^\\S+\\.csv$",
+                    "help_text": "Setting any federated_* runs apply-coefficients \u2014 this site's solo model against the federated one \u2014 instead of select and fit.",
+                    "fa_icon": "fas fa-share-square"
+                },
+                "federated_lasso": {
+                    "type": "string",
+                    "description": "Apply mode: the aggregator's federated lasso vector.",
+                    "format": "file-path",
+                    "mimetype": "text/csv",
+                    "pattern": "^\\S+\\.csv$",
+                    "fa_icon": "fas fa-share-square"
+                },
+                "federated_rf": {
+                    "type": "string",
+                    "description": "Apply mode: the aggregator's union of forests.",
+                    "format": "file-path",
+                    "pattern": "^\\S+\\.pkl$",
+                    "fa_icon": "fas fa-share-square"
+                }
+            }
+        },
+        "model_options": {
+            "title": "Model and reproducibility",
+            "type": "object",
+            "fa_icon": "fas fa-sliders-h",
+            "description": "Estimator settings. Fixed seeds throughout, so a rerun of the same round reproduces it exactly.",
+            "properties": {
+                "panel": {
+                    "type": "string",
+                    "description": "Feature panel: A (legacy 9) or B (extended 12).",
+                    "enum": [
+                        "A",
+                        "B"
+                    ],
+                    "default": "B",
+                    "fa_icon": "fas fa-layer-group"
+                },
+                "seed": {
+                    "type": "integer",
+                    "description": "Random seed.",
+                    "default": 42,
+                    "fa_icon": "fas fa-dice"
+                },
+                "ridge_alpha": {
+                    "type": "number",
+                    "description": "Ridge L2 penalty.",
+                    "default": 1.0,
+                    "help_text": "With init_vector set this penalises the step away from the aggregate rather than the coefficients themselves, so it is the lever that keeps a small site from drifting.",
+                    "fa_icon": "fas fa-sliders-h"
+                },
+                "lasso_alpha": {
+                    "type": "number",
+                    "description": "LASSO L1 penalty.",
+                    "default": 0.008,
+                    "help_text": "As with ridge_alpha, this applies to the update once a round continues from an aggregate.",
+                    "fa_icon": "fas fa-sliders-h"
+                },
+                "n_trees": {
+                    "type": "integer",
+                    "description": "Trees in the random forest.",
+                    "default": 200,
+                    "fa_icon": "fas fa-tree"
+                },
+                "n_boot": {
+                    "type": "integer",
+                    "description": "Bootstrap resamples for the 95% CIs.",
+                    "default": 2000,
+                    "fa_icon": "fas fa-redo"
+                }
+            }
+        },
+        "input_output_options": {
+            "title": "Input/Output Options",
+            "type": "object",
+            "fa_icon": "fas fa-terminal",
+            "description": "Where the results are written.",
+            "properties": {
+                "outdir": {
+                    "type": "string",
+                    "description": "Folder for the results, relative to the job results.",
+                    "default": "results",
+                    "fa_icon": "fas fa-folder-open"
+                },
+                "publish_mode": {
+                    "type": "string",
+                    "description": "How results are published out of the work directory.",
+                    "enum": [
+                        "symlink",
+                        "rellink",
+                        "link",
+                        "copy",
+                        "copyNoFollow",
+                        "move"
+                    ],
+                    "default": "copy",
+                    "fa_icon": "fas fa-copy",
+                    "hidden": true
+                }
+            }
+        },
+        "container_images": {
+            "title": "Container images",
+            "type": "object",
+            "fa_icon": "fas fa-cube",
+            "description": "The shared oadr-cpep image.",
+            "properties": {
+                "container": {
+                    "type": "string",
+                    "description": "Container holding the oadr-cpep CLI.",
+                    "default": "ghcr.io/nih-nlm/oadr-cpep:latest",
+                    "fa_icon": "fas fa-cube",
+                    "hidden": true
+                }
+            }
+        }
+    },
+    "allOf": [
+        {
+            "$ref": "#/$defs/site_federated_arm"
+        },
+        {
+            "$ref": "#/$defs/cohort_browser_queries"
+        },
+        {
+            "$ref": "#/$defs/data_files"
+        },
+        {
+            "$ref": "#/$defs/federated_round"
+        },
+        {
+            "$ref": "#/$defs/model_options"
+        },
+        {
+            "$ref": "#/$defs/input_output_options"
+        },
+        {
+            "$ref": "#/$defs/container_images"
+        }
+    ]
+}
