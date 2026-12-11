@@ -1,0 +1,48 @@
+name: Validate pipeline schema
+
+# Runs on pull requests as well as main: the schema and the config drift apart one
+# edit at a time, and both ways of disagreeing fail silently at runtime rather than
+# loudly in review. Catching it before the merge is the whole point.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  schema:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # nextflow_schema.json drives the CloudOS parameter form; nextflow.config
+      # supplies the defaults. A property with no default renders as a field that
+      # resolves to null, and a config parameter absent from the schema cannot be
+      # set from the platform at all.
+      - name: Schema and config agree
+        run: python3 tools/check_schema.py
+
+      - name: Install Nextflow
+        run: |
+          curl -s https://get.nextflow.io | bash
+          sudo mv nextflow /usr/local/bin/
+
+      # check_schema.py reads params{} with a regex, so it would pass on a config
+      # Nextflow itself cannot parse. These two steps catch that: lint covers the
+      # workflow and module definitions, and resolving each profile covers the
+      # config, which lint does not evaluate.
+      - name: Lint workflow and modules
+        run: nextflow lint main.nf nextflow.config modules/
+
+      - name: Profiles resolve
+        run: |
+          nextflow config -profile local  > /dev/null
+          nextflow config -profile podman > /dev/null

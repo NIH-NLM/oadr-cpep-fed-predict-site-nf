@@ -16,7 +16,7 @@ anywhere (that is what makes every orchestrator-injected parameter Optional), an
 ``additionalProperties: true`` (so a parameter the orchestrator sends but we did not
 list cannot break a run).
 
-    python3 bin/check_schema.py        # from the repository root
+    python3 tools/check_schema.py       # from the repository root
 """
 
 import json
