@@ -69,7 +69,18 @@ def reject_placeholders() {
     }
 }
 
+// Names only, never values. A platform that injects a secret into the job
+// environment does so under a name of its own choosing, and the only way to learn
+// that name is to look. Printing the names is safe; printing the values would put a
+// live key into the run log, where it would outlive the run.
+def report_env_names() {
+    def names = System.getenv().keySet().sort()
+    log.info "environment variables visible to the head job (${names.size()}), names only:"
+    names.collate(4).each { row -> log.info "    " + row.join('  ') }
+}
+
 workflow {
+    if (params.debug_env) report_env_names()
     reject_placeholders()
     def site = arm_label()
 
