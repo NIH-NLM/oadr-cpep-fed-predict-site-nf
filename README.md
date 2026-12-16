@@ -307,13 +307,13 @@ them per workspace, and `cohort_id` is the only value that differs between arms.
 outputs are labelled with the cohort id when `site` is unset, which is what keeps one
 shared parameter table from labelling every arm alike.
 
-`nextflow_schema.json` is what the platform renders that form from. It declares every
-parameter the config defines — CloudOS does not tolerate a mix — and carries no
-`required` array anywhere, which is what makes each injected parameter optional. Keep
-the two in step:
+`nextflow_schema.json` describes the parameters shown in that form, and Nextflow takes
+their defaults from `nextflow.config`, so both files should list the same parameters.
+The schema has no `required` array, which keeps every parameter optional. After changing
+a parameter, check that the two files still match:
 
 ```bash
-python3 bin/check_schema.py
+python3 tools/check_schema.py
 ```
 
 ## Parameters

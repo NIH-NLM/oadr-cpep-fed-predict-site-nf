@@ -23,10 +23,8 @@ jobs:
         with:
           python-version: '3.12'
 
-      # nextflow_schema.json drives the CloudOS parameter form; nextflow.config
-      # supplies the defaults. A property with no default renders as a field that
-      # resolves to null, and a config parameter absent from the schema cannot be
-      # set from the platform at all.
+      # nextflow_schema.json describes the launch form and nextflow.config supplies
+      # the defaults, so both should list the same parameters.
       - name: Schema and config agree
         run: python3 tools/check_schema.py
 
