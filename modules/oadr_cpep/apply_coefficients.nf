@@ -12,7 +12,7 @@
  * data-file flags, or the Cohort Browser flags (`--cohort-id --cohort-sql-file
  * [--cohort-target-sql-file|--cpeptide]`), with the .sql files staged flat like
  * any other input. Credentials come from the task environment, never from an
- * argument.
+ * argument: they arrive as a staged file (`cb_env`) that the script sources.
  *
  * Input : val site, val data_args, path data_files, val fed_args, path fed_files (staged)
  * Output: metrics -> *_federated_metrics.csv ; predictions ; figures
@@ -29,6 +29,7 @@ process apply_coefficients_process {
     path data_files
     val fed_args
     path fed_files
+    path cb_env   // Cohort Browser credentials to source, or the empty NO_CB_ENV stand-in
 
     output:
     path "*_federated_metrics.csv",     emit: metrics
@@ -37,6 +38,7 @@ process apply_coefficients_process {
 
     script:
     """
+    . ./${cb_env}
     oadr-cpep apply-coefficients \
         --site ${site} \
         --panel ${params.panel} \

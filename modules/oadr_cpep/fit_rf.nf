@@ -10,7 +10,7 @@
  * data-file flags, or the Cohort Browser flags (`--cohort-id --cohort-sql-file
  * [--cohort-target-sql-file|--cpeptide]`), with the .sql files staged flat like
  * any other input. Credentials come from the task environment, never from an
- * argument.
+ * argument: they arrive as a staged file (`cb_env`) that the script sources.
  *
  * Input : val site, path features, val data_args, path data_files (staged)
  * Output: forest -> *_rf.pkl ; metrics ; figures ;
@@ -28,6 +28,7 @@ process fit_rf_process {
     path features
     val data_args
     path data_files
+    path cb_env   // Cohort Browser credentials to source, or the empty NO_CB_ENV stand-in
 
     output:
     path "*_rf.pkl",                emit: forest
@@ -44,6 +45,7 @@ process fit_rf_process {
 
     script:
     """
+    . ./${cb_env}
     oadr-cpep fit-rf \
         --site ${site} \
         --panel ${params.panel} \

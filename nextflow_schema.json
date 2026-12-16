@@ -39,20 +39,14 @@
                 "apikey": {
                     "type": "string",
                     "description": "API key used by cloudos-cb-py. Inject from a workspace secret.",
-                    "help_text": "Leave this out of any params file you write by hand and export CLOUDOS_API_KEY instead; an exported value always wins. The two routes are not equivalent: a key passed as --apikey is written into .nextflow.log with the rest of the resolved parameters, while an exported one is not. Neither reaches .command.sh or the trace, because nextflow.config routes the value into the task environment and never interpolates it into a process script. The name is exactly `apikey` because cloudos-cli redacts that name automatically.",
-                    "fa_icon": "fas fa-key"
-                },
-                "apikey_env": {
-                    "type": "string",
-                    "description": "Name of an environment variable holding the API key.",
-                    "help_text": "For a platform that injects a secret into the job environment under its own name rather than substituting it into a parameter value. On CloudOS a parameter row set to a workspace variable's name is passed through verbatim, so the key cannot arrive via --apikey; set this to the variable's name instead. An exported CLOUDOS_API_KEY still wins, and --apikey remains the last resort. Only the name is read from the parameter table, so the key itself never lands in .nextflow.log.",
+                    "help_text": "Leave empty for a platform run. For a local run, export CLOUDOS_API_KEY instead. The key is staged as a file for each task, so it never appears in .command.sh or the trace.",
                     "fa_icon": "fas fa-key"
                 },
                 "debug_env": {
                     "type": "boolean",
                     "default": false,
                     "description": "Log the names — never the values — of the head job's environment variables.",
-                    "help_text": "Use it once to find the name a platform injected a secret under, then pass that name as --apikey_env. Values are never logged: a key in a run log outlives the run.",
+                    "help_text": "Values are never logged: a key in a run log outlives the run.",
                     "fa_icon": "fas fa-bug",
                     "hidden": true
                 },
@@ -61,6 +55,13 @@
                     "description": "OMOP schema in the Cohort Browser. Leave blank to discover it from cohort_id.",
                     "help_text": "An override, not an input. One shared parameter table cannot carry a different schema per arm, and these studies live in different schemas (immport_sdy524_omop_c and so on). Left blank, oadr-cpep resolves it from the injected cohort_id and substitutes it for the @schema@ placeholder in the staged .sql. Set it only to force one, in which case the .sql must contain @schema@.",
                     "fa_icon": "fas fa-table"
+                },
+                "db_name": {
+                    "type": "string",
+                    "description": "Alternative name for the OMOP schema.",
+                    "help_text": "Used as the schema when --schema is not set.",
+                    "fa_icon": "fas fa-database",
+                    "hidden": true
                 },
                 "base_url": {
                     "type": "string",

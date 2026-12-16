@@ -11,7 +11,7 @@
  * data-file flags, or the Cohort Browser flags (`--cohort-id --cohort-sql-file
  * [--cohort-target-sql-file|--cpeptide]`), with the .sql files staged flat like
  * any other input. Credentials come from the task environment, never from an
- * argument.
+ * argument: they arrive as a staged file (`cb_env`) that the script sources.
  *
  * Input : val site, val data_args (the input flags), path data_files (staged)
  * Output: selected -> *_selected_features.csv ; full -> *_lasso_selection.csv
@@ -26,6 +26,7 @@ process select_features_process {
     val site
     val data_args
     path data_files
+    path cb_env   // Cohort Browser credentials to source, or the empty NO_CB_ENV stand-in
 
     output:
     path "*_selected_features.csv", emit: selected
@@ -33,6 +34,7 @@ process select_features_process {
 
     script:
     """
+    . ./${cb_env}
     oadr-cpep select-features \
         --site ${site} \
         --panel ${params.panel} \
