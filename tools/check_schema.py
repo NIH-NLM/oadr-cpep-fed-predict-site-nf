@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
 """Check nextflow_schema.json against nextflow.config.
 
-CloudOS renders its parameter form from the schema and takes defaults from the config,
-so the two have to describe the same set of parameters. Each way of disagreeing fails
-quietly rather than loudly:
+The schema describes the parameters shown in a launch form, and Nextflow takes their
+defaults from the config, so both should list the same set of parameters:
 
-* a property in the schema with no config default renders as a field that resolves to
-  ``null`` when the user leaves it blank — the pipeline then behaves as though the
-  parameter were never mentioned;
-* a config parameter missing from the schema cannot be set from the platform at all,
-  so a run there silently uses the default and nobody is told.
+* a property in the schema with no config default is ``null`` in Nextflow when it is
+  left blank;
+* a config parameter missing from the schema is not shown in the form, so a run
+  started there uses the config default.
 
 Also enforces the two structural rules this pipeline depends on: no ``required`` array
 anywhere (that is what makes every orchestrator-injected parameter Optional), and

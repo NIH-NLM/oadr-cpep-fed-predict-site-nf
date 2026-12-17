@@ -59,7 +59,7 @@ def arm_label() {
 // {{cohort_id}} would not fail at all, it would read the wrong arm's data under the
 // right arm's label.
 def reject_placeholders() {
-    ['apikey', 'workspace_id', 'cohort_id', 'schema', 'base_url', 'site_id'].each { k ->
+    ['apikey', 'workspace_id', 'cohort_id', 'schema', 'db_name', 'base_url', 'site_id'].each { k ->
         def v = params[k]
         if (v && v.toString().trim().startsWith('{{'))
             error "${k} is still a placeholder (text in {{ }}): the platform did not fill it in. " +
@@ -79,6 +79,15 @@ def report_env_names() {
     names.collate(4).each { row -> log.info "    " + row.join('  ') }
 }
 
+// Cohort Browser settings for the tasks. An exported variable wins over the parameter.
+def cohort_browser_vars() {
+    return [
+        CLOUDOS_API_KEY     : System.getenv('CLOUDOS_API_KEY')      ?: params.apikey,
+        CLOUDOS_WORKSPACE_ID: System.getenv('CLOUDOS_WORKSPACE_ID') ?: params.workspace_id ?: params.cloudos_workspace_id,
+        CLOUDOS_BASE_URL    : System.getenv('CLOUDOS_BASE_URL')     ?: params.cloudos_base_url ?: params.base_url
+    ].findAll { _k, v -> v }
+}
+
 workflow {
     if (params.debug_env) report_env_names()
     reject_placeholders()
@@ -88,6 +97,7 @@ workflow {
     // string referencing staged basenames, and the bundle of files to stage — so
     // every process below is unchanged by the choice.
     def cohort_mode = params.cohort_id as boolean
+    def cb_vars     = cohort_browser_vars()
     def da     = []
     def inputs = []
 
@@ -112,7 +122,15 @@ workflow {
             da << "--cpeptide ${file(params.cpeptide).name}"
             inputs << params.cpeptide
         }
-        if (params.schema)     da << "--schema ${params.schema}"
+        if (!params.cb_profile) {
+            if (!cb_vars.CLOUDOS_API_KEY)
+                error "No Cohort Browser API key: set apikey, or export CLOUDOS_API_KEY for a local run."
+            if (!cb_vars.CLOUDOS_WORKSPACE_ID)
+                error "No workspace id: set workspace_id, or export CLOUDOS_WORKSPACE_ID for a local run."
+        }
+        // db_name is an alternative name for the schema; --schema wins.
+        def schema = params.schema ?: params.db_name
+        if (schema)            da << "--schema ${schema}"
         if (params.max_rows)   da << "--max-rows ${params.max_rows}"
         if (params.cb_profile) da << "--cb-profile ${params.cb_profile}"
     } else {
@@ -134,6 +152,14 @@ workflow {
     }
 
     data_args  = da.join(' ')
+
+    // Cohort Browser credentials: staged as a small file that each task sources, so they
+    // are never interpolated into .command.sh or the trace. Read from params here, at run
+    // time. An exported CLOUDOS_* variable wins.
+    def cb_env = cohort_mode && !params.cb_profile
+        ? channel.of(cb_vars.collect { k, v -> "export ${k}='${v}'" }.join('\n') + '\n')
+                 .collectFile(name: 'cohort_browser.env').first()
+        : channel.value(file("${projectDir}/assets/NO_CB_ENV"))
     data_files = channel.fromPath(inputs, checkIfExists: true).collect()
 
     if (params.federated_ridge || params.federated_lasso || params.federated_rf) {
@@ -146,13 +172,13 @@ workflow {
         fed_files = channel.fromPath([params.federated_ridge, params.federated_lasso,
                                       params.federated_rf].findAll { f -> f },
                                      checkIfExists: true).collect()
-        apply_coefficients_process(site, data_args, data_files, fed_args, fed_files)
+        apply_coefficients_process(site, data_args, data_files, fed_args, fed_files, cb_env)
     } else {
         // Single DAG — fit on an external feature list, or chain from this site's select
         if (params.features) {
             feats = channel.value(file(params.features, checkIfExists: true))
         } else {
-            select_features_process(site, data_args, data_files)
+            select_features_process(site, data_args, data_files, cb_env)
             feats = select_features_process.out.selected
         }
         // Nextflow has no optional `path` input, so a cold round is handed a
@@ -160,8 +186,8 @@ workflow {
         init_ch = channel.value(params.init_vector
                                   ? file(params.init_vector, checkIfExists: true)
                                   : file("${projectDir}/assets/NO_INIT_VECTOR"))
-        fit_ridge_process(site, feats, data_args, data_files, init_ch)
-        fit_lasso_process(site, feats, data_args, data_files, init_ch)
-        fit_rf_process(site, feats, data_args, data_files)
+        fit_ridge_process(site, feats, data_args, data_files, init_ch, cb_env)
+        fit_lasso_process(site, feats, data_args, data_files, init_ch, cb_env)
+        fit_rf_process(site, feats, data_args, data_files, cb_env)
     }
 }

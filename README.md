@@ -307,13 +307,13 @@ them per workspace, and `cohort_id` is the only value that differs between arms.
 outputs are labelled with the cohort id when `site` is unset, which is what keeps one
 shared parameter table from labelling every arm alike.
 
-`nextflow_schema.json` is what the platform renders that form from. It declares every
-parameter the config defines — CloudOS does not tolerate a mix — and carries no
-`required` array anywhere, which is what makes each injected parameter optional. Keep
-the two in step:
+`nextflow_schema.json` describes the parameters shown in that form, and Nextflow takes
+their defaults from `nextflow.config`, so both files should list the same parameters.
+The schema has no `required` array, which keeps every parameter optional. After changing
+a parameter, check that the two files still match:
 
 ```bash
-python3 bin/check_schema.py
+python3 tools/check_schema.py
 ```
 
 ## Parameters
@@ -388,23 +388,11 @@ nextflow run main.nf --site SDY524 --panel B \
   --cohort_target_sql ../oadr-cpep/data/target_omop.sql
 ```
 
-**Give credentials through the environment.** The client reads `CLOUDOS_API_KEY` and
-`CLOUDOS_WORKSPACE_ID` from the task environment (see the `env` block in
-`nextflow.config`), and an exported value always wins over a parameter. `--apikey`
-exists only so CloudOS can render the field for the orchestrator to fill from a
-workspace secret; the two routes are not equivalent. Measured on a real run with a
-dummy key:
-
-| route | `.command.sh` | trace | `.nextflow.log` | `.command.run` |
-|---|---|---|---|---|
-| `--apikey <key>` | 0 | 0 | **1** | 1 per task |
-| `export CLOUDOS_API_KEY` | 0 | 0 | **0** | 1 per task |
-
-Nextflow writes the resolved parameters into the launch log, so a key passed as a
-parameter ends up on disk at the head node. Neither route reaches `.command.sh` or the
-trace, because the value is routed into the task environment and never interpolated
-into a process script. On the Lifebit platform the job environment already
-carries them; for a local run, export them before `nextflow run`. The client also
+**Credentials.** For a platform run, leave `apikey` and `workspace_id` blank. For a local
+run, export `CLOUDOS_API_KEY` and `CLOUDOS_WORKSPACE_ID` before `nextflow run`. An
+exported value wins over a parameter, and is safer than `--apikey`, which Nextflow
+writes into `.nextflow.log`. `main.nf` passes the values to each task as a staged file, so
+the key is not in `.command.sh` or the trace. The client also
 requires Bastion enabled on the workspace, and the cohort must be in the same
 workspace as the run.
 

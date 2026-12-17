@@ -10,7 +10,7 @@
  * data-file flags, or the Cohort Browser flags (`--cohort-id --cohort-sql-file
  * [--cohort-target-sql-file|--cpeptide]`), with the .sql files staged flat like
  * any other input. Credentials come from the task environment, never from an
- * argument.
+ * argument: they arrive as a staged file (`cb_env`) that the script sources.
  *
  * Input : val site, path features, val data_args, path data_files (staged)
  * Output: vector -> *_ridge_vector.csv ; metrics ; figures ;
@@ -29,6 +29,7 @@ process fit_ridge_process {
     val data_args
     path data_files
     path init_vector
+    path cb_env   // Cohort Browser credentials to source, or the empty NO_CB_ENV stand-in
 
     output:
     path "*_ridge_vector.csv",         emit: vector
@@ -45,6 +46,7 @@ process fit_ridge_process {
 
     script:
     """
+    . ./${cb_env}
     oadr-cpep fit-ridge \
         --site ${site} \
         --panel ${params.panel} \
